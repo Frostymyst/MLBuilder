@@ -3,12 +3,21 @@ import numpy as np
 import cv2
 from MLBuilder.model.mlmodel import MLModel, system, allow, disallow
 
-try:
-    from ai_edge_litert.interpreter import Interpreter
+INTERPRETER_CLASS = None
 
-    INTERPRETER_EXSITS = True
-except ImportError as e:
-    INTERPRETER_EXSITS = False
+try:
+    from ai_edge_litert.interpreter import Interpreter as _LiteRTInterpreter
+
+    INTERPRETER_CLASS = _LiteRTInterpreter
+except ImportError:
+    try:
+        import tensorflow as tf
+
+        INTERPRETER_CLASS = tf.lite.Interpreter
+    except ImportError:
+        INTERPRETER_CLASS = None
+
+INTERPRETER_EXSITS = INTERPRETER_CLASS is not None
 
 
 class TFLiteModel(MLModel):
@@ -80,11 +89,12 @@ class TFLiteModel(MLModel):
         return model_out
 
     @disallow("pt")
-    @system("linux")
     def allocate(self, tpu=False):
         if not INTERPRETER_EXSITS:
-            raise RuntimeError("INTERPRETER_EXSITS FLASE")
-        self._intepreter = Interpreter(model_path=self.path)
+            raise RuntimeError(
+                "No TFLite interpreter found. Install 'tensorflow' or 'ai-edge-litert'."
+            )
+        self._intepreter = INTERPRETER_CLASS(model_path=self.path)
         self._intepreter.allocate_tensors()
 
         self._input_details = self._intepreter.get_input_details()
@@ -95,10 +105,11 @@ class TFLiteModel(MLModel):
 
         self._started = True
 
-    @system("linux")
     def detect(self, data: np.ndarray, nms=False, tol=0.25):
         if not INTERPRETER_EXSITS:
-            raise RuntimeError("INTERPRETER_EXSITS FLASE")
+            raise RuntimeError(
+                "No TFLite interpreter found. Install 'tensorflow' or 'ai-edge-litert'."
+            )
         img = cv2.cvtColor(data, cv2.COLOR_BGR2RGB)
 
         input_h, input_w = self._input_details[0]["shape"][1:3]
