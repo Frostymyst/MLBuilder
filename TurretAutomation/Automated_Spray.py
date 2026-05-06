@@ -11,59 +11,18 @@ def init_mavlink(connection_string='tcp:127.0.0.1:5760'):
     master.wait_heartbeat()
     print("Mavlink connected")
 
-UINT16_MAX = (1 << 16) - 1
-
 # GLOBAL VARIABLES ================================================================================================
-# Servo Pin Assignments
-SERVO_X_PIN = 13          # Servo controlling X-axis (Yaw)
-SERVO_Y_PIN = 14          # Servo controlling Y-axis (Pitch)
-
-SERVO_X_CHANNEL = 6
-SERVO_Y_CHANNEL = 8
-
 # Sensor and Actuator Pins
-LIDAR_PIN = 1000000000            # LIDAR distance sensor pin                       (ASK FOR THE PIN TODAY)
-WATER_PUMP_RELAY_NUMBER = 0      # Water pump control pin                           (ASK FOR THE PIN TODAY)
+WATER_PUMP_RELAY_NUMBER = 0      # Water pump control pin
 
-SERVO_LIMITS = {
-    13: {
-        'MIN_PWM': 900,
-        'MAX_PWM': 2200,
-        'NEUTRAL_PWM': 1550
-    },
-    14: {
-        'MIN_PWM': 800,
-        'MAX_PWM': 1400,
-        'NEUTRAL_PWM': 1100
-    }
-}
-
-# RC Channel limits (mirrors SERVO_LIMITS but keyed by channel number)
-RC_CHANNEL_LIMITS = {
-    SERVO_X_CHANNEL: {
-        'MIN_PWM':     SERVO_LIMITS[SERVO_X_PIN]['MIN_PWM'],
-        'MAX_PWM':     SERVO_LIMITS[SERVO_X_PIN]['MAX_PWM'],
-        'NEUTRAL_PWM': SERVO_LIMITS[SERVO_X_PIN]['NEUTRAL_PWM'],
-    },
-    SERVO_Y_CHANNEL: {
-        'MIN_PWM':     SERVO_LIMITS[SERVO_Y_PIN]['MIN_PWM'],
-        'MAX_PWM':     SERVO_LIMITS[SERVO_Y_PIN]['MAX_PWM'],
-        'NEUTRAL_PWM': SERVO_LIMITS[SERVO_Y_PIN]['NEUTRAL_PWM'],
-    },
-}
-
-# Servo 13 PWM Limits
-SERVO_Y_MIN_PWM = 800      # Minimum PWM value for servos                            (TEST AND FIND TODAY)
-SERVO_Y_MAX_PWM = 2500      # Maximum PWM value for servos                            (TEST AND FIND TODAY)
-SERVO_Y_NEUTRAL_PWM = 1650  # Neutral/center PWM value for servos                     (TEST AND FIND TODAY)
-
-# Servo PWM Limits
-SERVO_X_MIN_PWM = 900      # Minimum PWM value for servos                            (TEST AND FIND TODAY)
-SERVO_X_MAX_PWM = 1600      # Maximum PWM value for servos                            (TEST AND FIND TODAY)
-SERVO_X_NEUTRAL_PWM = 1280  # Neutral/center PWM value for servos                     (TEST AND FIND TODAY)
+# Gimbal angle limits (degrees)
+GIMBAL_YAW_MIN_DEG = -90.0
+GIMBAL_YAW_MAX_DEG = 90.0
+GIMBAL_PITCH_MIN_DEG = -45.0
+GIMBAL_PITCH_MAX_DEG = 45.0
 
 # Manual Control Settings
-MANUAL_STEP = 100          # PWM increment/decrement for WASD manual control
+MANUAL_STEP_DEG = 2.0      # Angle increment/decrement for WASD manual control
 
 # Spray Pattern Settings
 RING_STEP = 3             # Number of concentric rings to spray within the target
@@ -73,61 +32,21 @@ ANGLE_STEP = 12           # Number of spray points per ring (360/ANGLE_STEP = de
 SPRAY_DURATION = 2      # How long to spray at each point (seconds)
 SERVO_SETTLE_TIME = 1   # Time to wait for servo to reach position (seconds)
 
-# ===== ADD THESE NEW VARIABLES =====
 # Camera Settings
-CAMERA_FOV_HORIZONTAL = 60  # Camera horizontal field of view in degrees (CHECK YOUR CAMERA SPECS)
-CAMERA_FOV_VERTICAL = 45    # Camera vertical field of view in degrees   (CHECK YOUR CAMERA SPECS)
-IMAGE_WIDTH = 640           # Image width in pixels from Connor's camera
-IMAGE_HEIGHT = 480          # Image height in pixels from Connor's camera
+CAMERA_FOV_HORIZONTAL = 60  # Camera horizontal field of view in degrees
+CAMERA_FOV_VERTICAL = 45    # Camera vertical field of view in degrees
+IMAGE_WIDTH = 640           # Image width in pixels
+IMAGE_HEIGHT = 480          # Image height in pixels
 
 STARTING_POS = {
-    'x': RC_CHANNEL_LIMITS[SERVO_X_CHANNEL]['NEUTRAL_PWM'], # X servo PWM position
-    'y': RC_CHANNEL_LIMITS[SERVO_Y_CHANNEL]['NEUTRAL_PWM']  # Y servo PWM position
+    'x': 0.0,  # Yaw angle in degrees
+    'y': 0.0,  # Pitch angle in degrees
 }
 
 
 
 
 # SETUP ===========================================================================================================
-def manual_control():
-    """Use WASD to manually position servos and set STARTING_POS"""
-    global STARTING_POS
-
-    current_x = STARTING_POS['x']
-    current_y = STARTING_POS['y']
-
-    print("\n=== Manual Servo Control ===")
-    print("W = Up, S = Down, A = Left, D = Right")
-    print("Press ENTER to confirm STARTING_POS")
-    print("Current position will be displayed after each movement\n")
-
-    set_position(current_x, current_y)
-
-    while True:
-        print(f"Current: X={current_x}, Y={current_y}")
-        key = input("Enter command (w/a/s/d) or press ENTER to confirm: ").lower().strip()
-
-        if key == '':
-            STARTING_POS['x'] = current_x
-            STARTING_POS['y'] = current_y
-            print(f"\nSTARTING_POS set to: X={current_x}, Y={current_y}\n")
-            break
-        elif key == 'w':  # Up
-            # current_y = min(SERVO_LIMITS[SERVO_Y_PIN]['MAX_PWM'], current_y + MANUAL_STEP)
-            current_y += MANUAL_STEP
-            set_rc_channel(SERVO_Y_CHANNEL, current_y)
-        elif key == 's':  # Down
-            # current_y = max(SERVO_LIMITS[SERVO_Y_PIN]['MIN_PWM'], current_y - MANUAL_STEP)
-            current_y -= MANUAL_STEP
-            set_rc_channel(SERVO_Y_CHANNEL, current_y)
-        elif key == 'a':  # Left
-            current_x = max(SERVO_LIMITS[SERVO_X_PIN]['MIN_PWM'], current_x - MANUAL_STEP)
-            set_rc_channel(SERVO_X_CHANNEL, current_x)
-        elif key == 'd':  # Right
-            current_x = min(SERVO_LIMITS[SERVO_X_PIN]['MAX_PWM'], current_x + MANUAL_STEP)
-            set_rc_channel(SERVO_X_CHANNEL, current_x)
-        else:
-            print("Invalid input. Use w/a/s/d or ENTER")
 
 
 
@@ -139,38 +58,31 @@ def get_lidar_distance():
 
 
 # CONTROL SERVO FUNCTIONS =========================================================================================
-def set_servo(servo_pin, pwm_value):
-    pwm_value = max(SERVO_LIMITS[servo_pin]['MIN_PWM'], min(SERVO_LIMITS[servo_pin]['MAX_PWM'], pwm_value))
+def set_gimbal_angles(yaw_deg, pitch_deg):
+    yaw_deg = max(GIMBAL_YAW_MIN_DEG, min(GIMBAL_YAW_MAX_DEG, float(yaw_deg)))
+    pitch_deg = max(GIMBAL_PITCH_MIN_DEG, min(GIMBAL_PITCH_MAX_DEG, float(pitch_deg)))
+
+    # MAV_CMD_DO_MOUNT_CONTROL — compatible with ArduPilot servo-based mounts (MNT_TYPE=1)
+    # Requires ArduPilot mount parameters: MNT_TYPE=1 (Servo), MNT_RC_IN_TILT, MNT_RC_IN_PAN set
     master.mav.command_long_send(
         master.target_system,
         master.target_component,
-        mavutil.mavlink.MAV_CMD_DO_SET_SERVO,
+        mavutil.mavlink.MAV_CMD_DO_MOUNT_CONTROL,
         0,
-        servo_pin,      # param1: Servo instance number
-        pwm_value,      # param2: PWM value
-        0, 0, 0, 0, 0
-    )
-
-def set_rc_channel(rc_channel, pwm_value):
-    if rc_channel in RC_CHANNEL_LIMITS:
-        pwm_value = max(RC_CHANNEL_LIMITS[rc_channel]['MIN_PWM'],
-                        min(RC_CHANNEL_LIMITS[rc_channel]['MAX_PWM'], pwm_value))
-        
-    channels = [UINT16_MAX]*8 + [UINT16_MAX] * 10
-    channels[rc_channel - 1] = pwm_value
-    print(channels)
-    master.mav.rc_channels_override_send(
-        master.target_system,
-        master.target_component,
-        *channels
+        pitch_deg,  # param1: pitch (deg, positive = up)
+        0.0,        # param2: roll (deg, unused)
+        yaw_deg,    # param3: yaw (deg, positive = clockwise)
+        0.0,        # param4: empty
+        0.0,        # param5: empty
+        0.0,        # param6: empty
+        2,          # param7: MAV_MOUNT_MODE_MAVLINK_TARGETING
     )
     time.sleep(SERVO_SETTLE_TIME)
 
 
 
-def set_position(x_pwm, y_pwm):
-    set_rc_channel(SERVO_X_CHANNEL, x_pwm)
-    set_rc_channel(SERVO_Y_CHANNEL, y_pwm)
+def set_position(yaw_deg, pitch_deg):
+    set_gimbal_angles(yaw_deg, pitch_deg)
 
 
 
@@ -181,33 +93,30 @@ def return_to_starting_pos():
 
 # SPRAY FUNCTIONS AND CALCULATIONS ================================================================================
 def spray_water(duration=SPRAY_DURATION):
-    # Turn on pump
+    """Activate water pump relay for the specified duration, then turn it off."""
+    # Turn relay ON
     master.mav.command_long_send(
         master.target_system,
         master.target_component,
-        mavutil.mavlink.MAV_CMD_DO_REPEAT_RELAY,
+        mavutil.mavlink.MAV_CMD_DO_SET_RELAY,
         0,
-        WATER_PUMP_RELAY_NUMBER,
-        1,
-        SPRAY_DURATION,
-        0, 0, 0, 0
+        WATER_PUMP_RELAY_NUMBER,  # param1: relay number
+        1,                        # param2: 1 = ON
+        0, 0, 0, 0, 0
     )
-#     time.sleep(duration)
-#
-#     # Turn off pump
-#     master.mav.command_long_send(
-#         master.target_system,
-#         master.target_component,
-#         mavutil.mavlink.MAV_CMD_DO_SET_RELAY,
-#         0,
-#         WATER_PUMP_RELAY_NUMBER,
-#         0,
-#         0, 0, 0, 0, 0
-#     )
+    time.sleep(duration)
+    # Turn relay OFF
+    master.mav.command_long_send(
+        master.target_system,
+        master.target_component,
+        mavutil.mavlink.MAV_CMD_DO_SET_RELAY,
+        0,
+        WATER_PUMP_RELAY_NUMBER,  # param1: relay number
+        0,                        # param2: 0 = OFF
+        0, 0, 0, 0, 0
+    )
 
 
-# UPDATE TODAY WITH TESTS!
-# Convert pixels to meters based on camera FOV and LiDAR distance
 def pixels_to_meters(pixel_x, pixel_y, lidar_distance):
     """
     Convert pixel coordinates to real-world meter offsets from camera center
@@ -239,8 +148,6 @@ def pixels_to_meters(pixel_x, pixel_y, lidar_distance):
     return offset_x_meters, offset_y_meters
 
 
-
-# UPDATE TODAY WITH TESTS!
 def calculate_target_info(top_left_x, top_left_y, bottom_right_x, bottom_right_y):
     """
     Calculate target center and radius from bounding box (in pixels)
@@ -276,10 +183,44 @@ def calculate_target_info(top_left_x, top_left_y, bottom_right_x, bottom_right_y
 
     return TARGET_CENTRE, TARGET_RAD
 
-''' Depreciated
-# UPDATE TODAY WITH TESTS!
-def meters_to_servo_pwm(target_x, target_y, lidar_distance):
-    # Calculate angles needed to point at target
+
+def calculate_target_info_pixels(top_left_x, top_left_y, bottom_right_x, bottom_right_y):
+    """Return target center/radius directly in image pixels for visualization."""
+    center_x_pixels = (top_left_x + bottom_right_x) / 2
+    center_y_pixels = (top_left_y + bottom_right_y) / 2
+
+    width_pixels = abs(bottom_right_x - top_left_x)
+    height_pixels = abs(bottom_right_y - top_left_y)
+    radius_pixels = max(width_pixels, height_pixels) / 2
+
+    return {"x": center_x_pixels, "y": center_y_pixels}, radius_pixels
+
+
+def get_spray_points_pixels(top_left_x, top_left_y, bottom_right_x, bottom_right_y):
+    """Build the ring spray pattern in image pixel coordinates for preview overlays."""
+    target_centre, target_rad = calculate_target_info_pixels(
+        top_left_x,
+        top_left_y,
+        bottom_right_x,
+        bottom_right_y,
+    )
+
+    spray_points = [
+        (int(round(target_centre["x"])), int(round(target_centre["y"])))
+    ]
+
+    for ring in range(1, RING_STEP + 1):
+        ring_radius = (ring / RING_STEP) * target_rad
+
+        for angle_index in range(ANGLE_STEP):
+            angle = (angle_index / ANGLE_STEP) * 2 * math.pi
+            point_x = target_centre["x"] + ring_radius * math.cos(angle)
+            point_y = target_centre["y"] + ring_radius * math.sin(angle)
+            spray_points.append((int(round(point_x)), int(round(point_y))))
+
+    return spray_points
+
+def meters_to_gimbal_angles(target_x, target_y, lidar_distance):
     if lidar_distance > 0:
         angle_x = math.atan2(target_x, lidar_distance) * (180 / math.pi)
         angle_y = math.atan2(target_y, lidar_distance) * (180 / math.pi)
@@ -287,50 +228,23 @@ def meters_to_servo_pwm(target_x, target_y, lidar_distance):
         angle_x = 0
         angle_y = 0
 
-    # Convert angles to PWM (assuming ±45 degrees maps to PWM range)
-    pwm_per_degree = (SERVO_MAX_PWM - SERVO_MIN_PWM) / 90  # 90 degrees total range
+    yaw_deg = STARTING_POS['x'] + angle_x
+    pitch_deg = STARTING_POS['y'] + angle_y
 
-    x_pwm = STARTING_POS['x'] + int(angle_x * pwm_per_degree)
-    y_pwm = STARTING_POS['y'] + int(angle_y * pwm_per_degree)
+    yaw_deg = max(GIMBAL_YAW_MIN_DEG, min(GIMBAL_YAW_MAX_DEG, yaw_deg))
+    pitch_deg = max(GIMBAL_PITCH_MIN_DEG, min(GIMBAL_PITCH_MAX_DEG, pitch_deg))
 
-    # Clamp to servo limits
-    x_pwm = max(SERVO_MIN_PWM, min(SERVO_MAX_PWM, x_pwm))
-    y_pwm = max(SERVO_MIN_PWM, min(SERVO_MAX_PWM, y_pwm))
-
-    return x_pwm, y_pwm
-'''
-
-def meters_to_rc_pwm(target_x, target_y, lidar_distance):
-    if lidar_distance > 0:
-        angle_x = math.atan2(target_x, lidar_distance) * (180 / math.pi)
-        angle_y = math.atan2(target_y, lidar_distance) * (180 / math.pi)
-    else:
-        angle_x = 0
-        angle_y = 0
-
-    x_limits = RC_CHANNEL_LIMITS[SERVO_X_CHANNEL]
-    y_limits = RC_CHANNEL_LIMITS[SERVO_Y_CHANNEL]
-
-    x_pwm_per_degree = (x_limits['MAX_PWM'] - x_limits['MIN_PWM']) / 90
-    y_pwm_per_degree = (y_limits['MAX_PWM'] - y_limits['MIN_PWM']) / 90
-
-    x_pwm = STARTING_POS['x'] + int(angle_x * x_pwm_per_degree)
-    y_pwm = STARTING_POS['y'] + int(angle_y * y_pwm_per_degree)
-
-    x_pwm = max(x_limits['MIN_PWM'], min(x_limits['MAX_PWM'], x_pwm))
-    y_pwm = max(y_limits['MIN_PWM'], min(y_limits['MAX_PWM'], y_pwm))
-
-    return x_pwm, y_pwm
+    return yaw_deg, pitch_deg
 
 
 def spray_target_in_rings(target_centre, target_rad, lidar_distance):
     # Aim at center
-    center_x_pwm, center_y_pwm = meters_to_rc_pwm(
+    center_yaw_deg, center_pitch_deg = meters_to_gimbal_angles(
         target_centre['x'],
         target_centre['y'],
         lidar_distance
     )
-    set_position(center_x_pwm, center_y_pwm)
+    set_position(center_yaw_deg, center_pitch_deg)
 
     # Spray center point
     spray_water()
@@ -346,11 +260,11 @@ def spray_target_in_rings(target_centre, target_rad, lidar_distance):
             point_x = target_centre['x'] + ring_radius * math.cos(angle)
             point_y = target_centre['y'] + ring_radius * math.sin(angle)
 
-            # Convert to servo PWM
-            x_pwm, y_pwm = meters_to_rc_pwm(point_x, point_y, lidar_distance)
+            # Convert to gimbal angles
+            yaw_deg, pitch_deg = meters_to_gimbal_angles(point_x, point_y, lidar_distance)
 
             # Move to position
-            set_position(x_pwm, y_pwm)
+            set_position(yaw_deg, pitch_deg)
 
             # Spray
             spray_water()
@@ -378,59 +292,4 @@ def extinguish_fire(top_left_x, top_left_y, bottom_right_x, bottom_right_y):
 
 
 if __name__ == "__main__":
-    # print("Step 1: Set starting position aka centre the camera")
-    # manual_control()
-
-    # print("Enter the appropriate values. Connor's Bounding Box Data (in PIXELS).")
-    # Demo - these are now PIXEL values from Connor's detection
-    # extinguish_fire(
-    #     top_left_x=100,      # pixels
-    #     top_left_y=50,       # pixels
-    #     bottom_right_x=300,  # pixels
-    #     bottom_right_y=250   # pixels
-    # )
-
-
-    # set_servo(SERVO_X_PIN, SERVO_LIMITS[SERVO_X_PIN]["MIN_PWM"])
-    # time.sleep(1)
-    # set_servo(SERVO_X_PIN, SERVO_LIMITS[SERVO_X_PIN]["MAX_PWM"])
-    # time.sleep(1)
-    # set_servo(SERVO_X_PIN, SERVO_LIMITS[SERVO_X_PIN]["NEUTRAL_PWM"])
-    # time.sleep(1)
-    # set_servo(SERVO_Y_PIN, SERVO_LIMITS[SERVO_Y_PIN]["MIN_PWM"])
-    # time.sleep(1)
-    # set_servo(SERVO_Y_PIN, SERVO_LIMITS[SERVO_Y_PIN]["MAX_PWM"])
-    # time.sleep(1)
-    # set_servo(SERVO_Y_PIN, SERVO_LIMITS[SERVO_Y_PIN]["NEUTRAL_PWM"])
-
-    # set_servo(14, 800)
-    # time.sleep(1)
-    # set_servo(14, 1400)
-    # time.sleep(1)
-    # set_servo(14, 1100)
-    # spray_water()
-    
-
-    #WORKING METHOD
-    #set_rc_channel(SERVO_Y_CHANNEL, 2000)
-    #time.sleep(1)
-    #set_rc_channel(SERVO_Y_CHANNEL, 1000)
-
-
-    print("\n=== Manual PWM Test ===")
-    print("Enter X and Y PWM values to move servos directly.")
-    print("Press ENTER with no input to exit.\n")
-
-    while True:
-        raw = input("Enter X Y (e.g. 1500 1100): ").strip()
-
-        if raw == '':
-            print("Exiting.")
-            break
-
-        try:
-            x_pwm, y_pwm = map(int, raw.split())
-            print(f"Moving to X={x_pwm}, Y={y_pwm}")
-            set_position(x_pwm, y_pwm)
-        except ValueError:
-            print("Invalid input. Enter two integers separated by a space (e.g. 1500 1100)")
+    pass
